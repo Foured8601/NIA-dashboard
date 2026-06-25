@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIA 工作台</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f0e8;color:#1c1917;min-height:100vh}
+.wrap{max-width:680px;margin:0 auto;padding:16px}
+
+/* Header */
+.hdr{background:#fff;border-radius:14px;border:1px solid #e5ddd0;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.hdr-left h1{font-size:16px;font-weight:600}
+.hdr-left p{font-size:10px;color:#9ca3af;letter-spacing:.06em;margin-top:2px}
+.hdr-right{text-align:right}
+.hdr-date{font-size:12px;color:#78716c}
+.conn-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#d1d5db;margin-right:4px;vertical-align:middle}
+.conn-dot.ok{background:#10b981}
+.conn-dot.err{background:#ef4444}
+.conn-label{font-size:11px;color:#9ca3af}
+
+/* Section */
+.sec{margin-bottom:14px}
+.sec-label{font-size:10px;font-weight:600;color:#78716c;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
+.card{background:#fff;border:1px solid #e5ddd0;border-radius:12px;overflow:hidden}
+
+/* Quick capture */
+.idea-box{padding:14px 16px}
+textarea{width:100%;min-height:72px;border:1px solid #e5ddd0;border-radius:8px;padding:10px 12px;font-family:inherit;font-size:14px;background:#f9f6f1;color:#1c1917;resize:none;display:block;margin-bottom:10px}
+textarea:focus{outline:2px solid #b45309;border-color:transparent}
+.btn-row{display:flex;align-items:center;gap:8px}
+.btn{padding:8px 16px;border:none;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;font-family:inherit}
+.btn-primary{background:#b45309;color:#fff}
+.btn-primary:hover{background:#92400e}
+.btn-primary:disabled{background:#d6b88a;cursor:not-allowed}
+.saved{font-size:12px;color:#047857;display:none}
+.err-msg{font-size:12px;color:#dc2626;display:none}
+
+/* Reading list */
+.paper{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid #f0ece5;cursor:pointer}
+.paper:last-child{border-bottom:none}
+.paper:hover{background:#faf6f1}
+.dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.paper-info{flex:1;min-width:0}
+.paper-title{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.paper-meta{font-size:11px;color:#9ca3af;margin-top:2px}
+.badge{font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;flex-shrink:0}
+.badge-reading{background:#ecfdf5;color:#047857}
+.badge-pending{background:#fef3c7;color:#b45309}
+.badge-done{background:#f3f4f6;color:#6b7280;text-decoration:line-through}
+.chk{width:16px;height:16px;accent-color:#b45309;cursor:pointer;flex-shrink:0}
+
+/* Refs */
+.ref-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ref-card{background:#fff;border:1px solid #e5ddd0;border-radius:10px;padding:12px 14px;cursor:pointer;border-left:3px solid #e5ddd0;transition:background .1s}
+.ref-card:hover{background:#faf6f1}
+.ref-tag{font-size:11px;font-weight:600;margin-bottom:4px}
+.ref-desc{font-size:10px;color:#78716c;line-height:1.5}
+.ref-arrow{font-size:10px;margin-top:6px;color:#b45309}
+@media(max-width:480px){.ref-grid{grid-template-columns:1fr}}
+
+/* Nav */
+.nav-row{display:flex;gap:8px;flex-wrap:wrap}
+.nav-btn{background:#fff;border:1px solid #e5ddd0;border-radius:8px;padding:9px 14px;cursor:pointer;font-family:inherit;font-size:12px;color:#1c1917}
+.nav-btn:hover{background:#faf6f1}
+
+/* Setup overlay */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px}
+.setup-box{background:#fff;border-radius:16px;padding:28px;max-width:400px;width:100%}
+.setup-box h2{font-size:16px;font-weight:600;margin-bottom:8px}
+.setup-box p{font-size:13px;color:#78716c;line-height:1.6;margin-bottom:16px}
+.setup-box input{width:100%;padding:10px 12px;border:1px solid #e5ddd0;border-radius:8px;font-size:13px;font-family:inherit;background:#f9f6f1;margin-bottom:12px}
+.setup-note{font-size:11px;color:#9ca3af;margin-top:8px}
+
+/* Loading */
+.loading{text-align:center;padding:20px;color:#9ca3af;font-size:13px}
+.empty{text-align:center;padding:20px;color:#9ca3af;font-size:13px}
+</style>
+</head>
+<body>
+
+<div id="overlay" class="overlay">
+  <div class="setup-box">
+    <h2>連接 NIA 知識庫</h2>
+    <p>輸入你的 GitHub Personal Access Token（PAT）。Token 只存在你的裝置上，不會傳送到任何伺服器以外的地方。</p>
+    <input type="password" id="patInput" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx">
+    <button class="btn btn-primary" id="connectBtn" style="width:100%">連接</button>
+    <p class="setup-note">建立 PAT：GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic) → 勾選 repo</p>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="hdr">
+    <div class="hdr-left">
+      <h1>NIA 工作台</h1>
+      <p>N.I.A · NEURON INTERFACE ALGORITHM</p>
+    </div>
+    <div class="hdr-right">
+      <div class="hdr-date" id="hdrDate"></div>
+      <div style="margin-top:4px">
+        <span class="conn-dot" id="connDot"></span>
+        <span class="conn-label" id="connLabel">未連接</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-label">快速記錄 → Inbox</div>
+    <div class="card">
+      <div class="idea-box">
+        <textarea id="ideaText" placeholder="隨手記下疑問或想法…"></textarea>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="saveBtn" disabled>存入 Inbox</button>
+          <span class="saved" id="savedMsg">✓ 已存入</span>
+          <span class="err-msg" id="errMsg"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-label">讀書計畫</div>
+    <div class="card" id="readingCard">
+      <div class="loading">載入中…</div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-label">臨床速查</div>
+    <div class="ref-grid" id="refsGrid"></div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-label">系統導航</div>
+    <div class="nav-row" id="navRow"></div>
+  </div>
+</div>
+
+<script>
+const OWNER = 'Foured8601';
+const REPO  = 'Obsidian-NIA';
+const VAULT = 'NIA';
+const TK    = 'nia-pat-v1';
+const SK    = 'nia-read-checked-v1';
+
+// ── Date ──
+const now = new Date();
+document.getElementById('hdrDate').textContent = now.toLocaleDateString('zh-TW',{month:'long',day:'numeric',weekday:'short'});
+
+// ── GitHub API ──
+async function ghGet(path) {
+  const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`,{
+    headers:{ Authorization:`token ${localStorage.getItem(TK)}`, Accept:'application/vnd.github.v3+json' }
+  });
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function ghPut(path, content, sha, msg) {
+  const encoded = btoa(unescape(encodeURIComponent(content)));
+  const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${encodeURIComponent(path)}`,{
+    method:'PUT',
+    headers:{ Authorization:`token ${localStorage.getItem(TK)}`, Accept:'application/vnd.github.v3+json','Content-Type':'application/json' },
+    body: JSON.stringify({ message:msg, content:encoded, sha })
+  });
+  if(!r.ok){ const e=await r.json(); throw new Error(e.message||r.status); }
+  return r.json();
+}
+function b64decode(str){ return decodeURIComponent(escape(atob(str.replace(/\n/g,'')))); }
+
+// ── Frontmatter parser ──
+function parseFM(text){
+  const m = text.match(/^---\s*\n([\s\S]*?)\n---/);
+  if(!m) return {};
+  const obj={};
+  m[1].split('\n').forEach(l=>{
+    const kv=l.match(/^(\w+):\s*(.+)/);
+    if(kv) obj[kv[1].trim()]=kv[2].trim().replace(/^["']|["']$/g,'');
+  });
+  return obj;
+}
+
+// ── Connection status ──
+function setConn(ok){
+  document.getElementById('connDot').className='conn-dot '+(ok?'ok':'err');
+  document.getElementById('connLabel').textContent=ok?'已連接':'連接失敗';
+  document.getElementById('saveBtn').disabled=!ok;
+}
+
+// ── Setup / PAT ──
+const overlay = document.getElementById('overlay');
+function initWithToken(token){
+  localStorage.setItem(TK,token);
+  overlay.style.display='none';
+  loadAll();
+}
+document.getElementById('connectBtn').addEventListener('click',()=>{
+  const t=document.getElementById('patInput').value.trim();
+  if(t) initWithToken(t);
+});
+document.getElementById('patInput').addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('connectBtn').click(); });
+
+if(localStorage.getItem(TK)){
+  overlay.style.display='none';
+  loadAll();
+}
+
+// ── Save to Inbox ──
+document.getElementById('saveBtn').addEventListener('click', saveIdea);
+document.getElementById('ideaText').addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==='Enter') saveIdea();
+});
+async function saveIdea(){
+  const text=document.getElementById('ideaText').value.trim();
+  if(!text) return;
+  const btn=document.getElementById('saveBtn');
+  btn.disabled=true; btn.textContent='儲存中…';
+  document.getElementById('errMsg').style.display='none';
+  try{
+    const pad=n=>String(n).padStart(2,'0');
+    const ts=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const line=`\n- [${ts}] ${text}`;
+    const file=await ghGet(encodeURIComponent('💡 Inbox.md'));
+    const current=b64decode(file.content);
+    await ghPut('💡 Inbox.md', current+line, file.sha, `mobile idea: ${text.slice(0,40)}`);
+    document.getElementById('ideaText').value='';
+    const s=document.getElementById('savedMsg');
+    s.style.display='inline';
+    setTimeout(()=>s.style.display='none',2000);
+  }catch(e){
+    const em=document.getElementById('errMsg');
+    em.textContent='儲存失敗：'+e.message;
+    em.style.display='inline';
+  }finally{
+    btn.disabled=false; btn.textContent='存入 Inbox';
+  }
+}
+
+// ── Reading plan ──
+const TC={'MG':'#047857','方法論':'#6d28d9','臨床參考':'#0e7490','其他':'#9ca3af'};
+function getChecked(){ try{return JSON.parse(localStorage.getItem(SK))||{};}catch{return{};} }
+function setChecked(obj){ localStorage.setItem(SK,JSON.stringify(obj)); }
+
+async function loadReading(){
+  const card=document.getElementById('readingCard');
+  try{
+    const files=await ghGet('_reading');
+    const mds=files.filter(f=>f.name.endsWith('.md')&&!f.name.startsWith('📖'));
+    if(!mds.length){ card.innerHTML='<div class="empty">尚無論文</div>'; return; }
+    const papers=await Promise.all(mds.map(async f=>{
+      const d=await ghGet(encodeURIComponent(f.path));
+      const fm=parseFM(b64decode(d.content));
+      return { name:f.name, ...fm };
+    }));
+    papers.sort((a,b)=>{
+      const po={高:0,中:1,低:2};
+      return (po[a.priority]??1)-(po[b.priority]??1);
+    });
+    const checked=getChecked();
+    const active=papers.filter(p=>p.status!=='已讀'&&p.status!=='已Ingest');
+    const done=papers.filter(p=>p.status==='已讀'||p.status==='已Ingest');
+    const render=list=>list.map((p,i)=>{
+      const color=TC[p.topic]||'#9ca3af';
+      const isChecked=!!checked[p.name];
+      const badge=p.status==='閱讀中'?'badge-reading':p.status==='已讀'||p.status==='已Ingest'?'badge-done':'badge-pending';
+      return `<div class="paper" data-name="${esc(p.name)}">
+        <div class="dot" style="background:${color}"></div>
+        <div class="paper-info">
+          <div class="paper-title">${esc(p.title||p.name)}</div>
+          <div class="paper-meta">${esc(p.topic||'')}${p.year?' · '+p.year:''}</div>
+        </div>
+        <span class="badge ${badge}">${esc(p.status||'待讀')}</span>
+        <input type="checkbox" class="chk" data-name="${esc(p.name)}" ${isChecked?'checked':''} title="今日已讀">
+      </div>`;
+    }).join('');
+    let html=render(active);
+    if(done.length) html+=`<div style="padding:8px 16px;font-size:10px;color:#9ca3af;border-top:1px solid #f0ece5">已完成（${done.length}）</div>`+render(done);
+    card.innerHTML=html;
+    card.addEventListener('change',e=>{
+      if(e.target.classList.contains('chk')){
+        const ch=getChecked();
+        ch[e.target.dataset.name]=e.target.checked||undefined;
+        if(!e.target.checked) delete ch[e.target.dataset.name];
+        setChecked(ch);
+      }
+    });
+  }catch(e){
+    card.innerHTML=`<div class="empty">載入失敗：${e.message}</div>`;
+  }
+}
+
+// ── Clinical refs ──
+const REFS=[
+  {tag:'CH00 · 總覽',desc:'藥物調配 · ICP 階梯 · 里程碑試驗',file:'_wiki/臨床參考/Claude 臨床速查_CH00_Neuro-ICU總覽摘要',color:'#0e7490'},
+  {tag:'CH01 · 取栓後',desc:'BP 管理（2026 AHA）· PATCH Trial',file:'_wiki/臨床參考/Claude 臨床速查_CH01_取栓後管理',color:'#6d28d9'},
+  {tag:'CH02 · MG Crisis',desc:'插管指標 · PE vs IVIG',file:'_wiki/臨床參考/Claude 臨床速查_CH02_NMJ呼吸衰竭',color:'#b45309'},
+  {tag:'CH03 · 敗血性休克',desc:'CVP-ICP 偶合 · Vancomycin AUC',file:'_wiki/臨床參考/Claude 臨床速查_CH03_敗血性休克',color:'#b91c1c'},
+  {tag:'CH04 · 肺水腫',desc:'CPE/ARDS/NPE 鑑別 · EOLIA',file:'_wiki/臨床參考/Claude 臨床速查_CH04_肺水腫',color:'#047857'},
+  {tag:'💡 Inbox',desc:'想法 · 疑問 · 靈感',file:'💡 Inbox',color:'#78716c'},
+];
+const grid=document.getElementById('refsGrid');
+grid.innerHTML=REFS.map((r,i)=>`<div class="ref-card" data-ref="${i}" style="border-left-color:${r.color}"><div class="ref-tag" style="color:${r.color}">${r.tag}</div><div class="ref-desc">${r.desc}</div><div class="ref-arrow">→ 開啟</div></div>`).join('');
+grid.addEventListener('click',e=>{
+  const card=e.target.closest('[data-ref]');
+  if(card) window.location.href='obsidian://open?vault='+encodeURIComponent(VAULT)+'&file='+encodeURIComponent(REFS[+card.dataset.ref].file);
+});
+
+// ── Nav ──
+const NAVS=[{icon:'📚',label:'總目錄',file:'_Index'},{icon:'⚙️',label:'Schema',file:'_Schema'},{icon:'📋',label:'日誌',file:'_Log'}];
+const navRow=document.getElementById('navRow');
+navRow.innerHTML=NAVS.map((n,i)=>`<button class="nav-btn" data-nav="${i}">${n.icon} ${n.label}</button>`).join('');
+navRow.addEventListener('click',e=>{
+  const b=e.target.closest('[data-nav]');
+  if(b) window.location.href='obsidian://open?vault='+encodeURIComponent(VAULT)+'&file='+encodeURIComponent(NAVS[+b.dataset.nav].file);
+});
+
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+async function loadAll(){
+  try{
+    const res=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}`,{
+      headers:{Authorization:`token ${localStorage.getItem(TK)}`}
+    });
+    setConn(res.ok);
+    if(!res.ok){ document.getElementById('readingCard').innerHTML='<div class="empty">Token 無效，請重新連接</div>'; localStorage.removeItem(TK); overlay.style.display='flex'; return; }
+  }catch{ setConn(false); return; }
+  loadReading();
+}
+</script>
+</body>
+</html>
