@@ -220,9 +220,9 @@ async function saveIdea(){
     const pad=n=>String(n).padStart(2,'0');
     const ts=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
     const line=`\n- [${ts}] ${text}`;
-    const file=await ghGet(encodeURIComponent('💡 Inbox.md'));
+    const file=await ghGet(encodeURIComponent('Inbox/Inbox - New.md'));
     const current=b64decode(file.content);
-    await ghPut('💡 Inbox.md', current+line, file.sha, `mobile idea: ${text.slice(0,40)}`);
+    await ghPut('Inbox/Inbox - New.md', current+line, file.sha, `mobile idea: ${text.slice(0,40)}`);
     document.getElementById('ideaText').value='';
     const s=document.getElementById('savedMsg');
     s.style.display='inline';
@@ -296,7 +296,7 @@ const REFS=[
   {tag:'CH02 · MG Crisis',desc:'插管指標 · PE vs IVIG',file:'_wiki/臨床參考/Claude 臨床速查_CH02_NMJ呼吸衰竭',color:'#b45309'},
   {tag:'CH03 · 敗血性休克',desc:'CVP-ICP 偶合 · Vancomycin AUC',file:'_wiki/臨床參考/Claude 臨床速查_CH03_敗血性休克',color:'#b91c1c'},
   {tag:'CH04 · 肺水腫',desc:'CPE/ARDS/NPE 鑑別 · EOLIA',file:'_wiki/臨床參考/Claude 臨床速查_CH04_肺水腫',color:'#047857'},
-  {tag:'💡 Inbox',desc:'想法 · 疑問 · 靈感',file:'💡 Inbox',color:'#78716c'},
+  {tag:'📥 Inbox · New',desc:'待處理靈感 · 疑問記錄',file:'Inbox/Inbox - New',color:'#78716c'},
 ];
 const grid=document.getElementById('refsGrid');
 grid.innerHTML=REFS.map((r,i)=>`<div class="ref-card" data-ref="${i}" style="border-left-color:${r.color}"><div class="ref-tag" style="color:${r.color}">${r.tag}</div><div class="ref-desc">${r.desc}</div><div class="ref-arrow">→ 開啟</div></div>`).join('');
