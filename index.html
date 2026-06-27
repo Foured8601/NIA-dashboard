@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NIA 工作台</title>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f0e8;color:#1c1917;min-height:100vh}
@@ -49,7 +50,12 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
 .badge-reading{background:#ecfdf5;color:#047857}
 .badge-pending{background:#fef3c7;color:#b45309}
 .badge-done{background:#f3f4f6;color:#6b7280;text-decoration:line-through}
-.chk{width:16px;height:16px;accent-color:#b45309;cursor:pointer;flex-shrink:0}
+
+/* Drag handle */
+.drag-handle{color:#d1c9be;cursor:grab;flex-shrink:0;touch-action:none;padding:2px}
+.drag-handle:active{cursor:grabbing}
+.sortable-ghost{opacity:.4;background:#f0ece5}
+.sortable-chosen{background:#faf6f1}
 
 /* Mark-done button */
 .done-btn{background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;flex-shrink:0;transition:background .1s;display:inline-flex;align-items:center;gap:4px}
@@ -151,6 +157,7 @@ const REPO  = 'Obsidian-NIA';
 const VAULT = 'NIA';
 const TK    = 'nia-pat-v1';
 const SK    = 'nia-read-checked-v1';
+const OK    = 'nia-read-order-v1';
 
 // ── SVG Icons ──
 const IC = {
@@ -160,6 +167,7 @@ const IC = {
   inbox: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h3a1.5 1.5 0 003 0h3"/><rect x="1.5" y="3.5" width="13" height="11" rx="1.5"/><line x1="8" y1="3.5" x2="8" y2="9"/><polyline points="5.5,6.5 8,9 10.5,6.5"/></svg>`,
   arrow: `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="8" x2="14" y2="8"/><polyline points="9,3 14,8 9,13"/></svg>`,
   check: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,8 6,12 14,4"/></svg>`,
+  drag:  `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="3" y1="5" x2="13" y2="5"/><line x1="3" y1="8.5" x2="13" y2="8.5"/><line x1="3" y1="12" x2="13" y2="12"/></svg>`,
 };
 
 // ── Date ──
@@ -264,8 +272,8 @@ async function saveIdea(){
 
 // ── Reading plan ──
 const TC={'MG':'#047857','方法論':'#6d28d9','臨床參考':'#0e7490','其他':'#9ca3af'};
-function getChecked(){ try{return JSON.parse(localStorage.getItem(SK))||{};}catch{return{};} }
-function setChecked(obj){ localStorage.setItem(SK,JSON.stringify(obj)); }
+function getOrder(){ try{return JSON.parse(localStorage.getItem(OK))||[];}catch{return[];} }
+function saveOrder(names){ localStorage.setItem(OK,JSON.stringify(names)); }
 
 let paperMap = {};
 
@@ -302,22 +310,31 @@ async function loadReading(){
       paperMap[f.name]={ path:f.path, sha:d.sha, raw };
       return { name:f.name, path:f.path, ...fm };
     }));
-    papers.sort((a,b)=>{
-      const po={高:0,中:1,低:2};
-      return (po[a.priority]??1)-(po[b.priority]??1);
-    });
-    const checked=getChecked();
+    // Apply saved order to active papers; new items fall back to priority sort
+    const po={高:0,中:1,低:2};
+    const savedOrder=getOrder();
     const active=papers.filter(p=>p.status!=='已讀'&&p.status!=='已Ingest');
     const done=papers.filter(p=>p.status==='已讀'||p.status==='已Ingest');
+    active.sort((a,b)=>{
+      const ia=savedOrder.indexOf(a.name), ib=savedOrder.indexOf(b.name);
+      if(ia===-1&&ib===-1) return (po[a.priority]??1)-(po[b.priority]??1);
+      if(ia===-1) return 1;
+      if(ib===-1) return -1;
+      return ia-ib;
+    });
+    done.sort((a,b)=>(po[a.priority]??1)-(po[b.priority]??1));
 
     const render=(list,showDoneBtn)=>list.map(p=>{
       const color=TC[p.topic]||'#9ca3af';
-      const isChecked=!!checked[p.name];
       const badge=p.status==='閱讀中'?'badge-reading':p.status==='已讀'||p.status==='已Ingest'?'badge-done':'badge-pending';
       const doneBtnHtml=showDoneBtn
         ?`<button class="done-btn" data-name="${esc(p.name)}" title="寫回 GitHub 並同步 Obsidian">${IC.check}完成</button>`
         :'';
-      return `<div class="paper">
+      const handleHtml=showDoneBtn
+        ?`<span class="drag-handle" title="拖曳排序">${IC.drag}</span>`
+        :'';
+      return `<div class="paper" data-name="${esc(p.name)}">
+        ${handleHtml}
         <div class="dot" style="background:${color}"></div>
         <div class="paper-info">
           <div class="paper-title">${esc(p.title||p.name)}</div>
@@ -325,22 +342,29 @@ async function loadReading(){
         </div>
         <span class="badge ${badge}">${esc(p.status||'待讀')}</span>
         ${doneBtnHtml}
-        <input type="checkbox" class="chk" data-name="${esc(p.name)}" ${isChecked?'checked':''} title="今日已讀">
       </div>`;
     }).join('');
 
-    let html=render(active,true);
+    let html=`<div id="activePapers">${render(active,true)}</div>`;
     if(done.length) html+=`<div style="padding:8px 16px;font-size:10px;color:#9ca3af;border-top:1px solid #f0ece5">已完成（${done.length}）</div>`+render(done,false);
     card.innerHTML=html;
 
-    card.addEventListener('change',e=>{
-      if(e.target.classList.contains('chk')){
-        const ch=getChecked();
-        if(e.target.checked) ch[e.target.dataset.name]=true;
-        else delete ch[e.target.dataset.name];
-        setChecked(ch);
-      }
-    });
+    // Drag-to-sort (mobile touch + desktop mouse)
+    const activeEl=document.getElementById('activePapers');
+    if(activeEl && typeof Sortable!=='undefined'){
+      Sortable.create(activeEl,{
+        handle:'.drag-handle',
+        animation:150,
+        delay:150,
+        delayOnTouchOnly:true,
+        ghostClass:'sortable-ghost',
+        chosenClass:'sortable-chosen',
+        onEnd(){
+          const order=[...activeEl.querySelectorAll('.paper')].map(el=>el.dataset.name);
+          saveOrder(order);
+        }
+      });
+    }
 
     card.addEventListener('click',e=>{
       const btn=e.target.closest('.done-btn');
