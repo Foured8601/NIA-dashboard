@@ -52,8 +52,9 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
 .badge-done{background:#f3f4f6;color:#6b7280;text-decoration:line-through}
 
 /* Drag handle */
-.drag-handle{color:#d1c9be;cursor:grab;flex-shrink:0;touch-action:none;padding:2px}
+.drag-handle{color:#d1c9be;cursor:grab;flex-shrink:0;touch-action:none;padding:2px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .drag-handle:active{cursor:grabbing}
+.paper{-webkit-user-select:none;user-select:none}
 .sortable-ghost{opacity:.4;background:#f0ece5}
 .sortable-chosen{background:#faf6f1}
 
@@ -355,14 +356,19 @@ async function loadReading(){
       Sortable.create(activeEl,{
         handle:'.drag-handle',
         animation:150,
-        delay:150,
-        delayOnTouchOnly:true,
+        delay:0,
+        forceFallback:true,
+        fallbackTolerance:5,
         ghostClass:'sortable-ghost',
         chosenClass:'sortable-chosen',
         onEnd(){
           const order=[...activeEl.querySelectorAll('.paper')].map(el=>el.dataset.name);
           saveOrder(order);
         }
+      });
+      // Prevent iOS long-press text-selection menu on drag handles
+      activeEl.querySelectorAll('.drag-handle').forEach(h=>{
+        h.addEventListener('touchstart', e=>e.preventDefault(), {passive:false});
       });
     }
 
