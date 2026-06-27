@@ -275,8 +275,11 @@ async function markDone(name){
   const btn = document.querySelector(`.done-btn[data-name="${CSS.escape(name)}"]`);
   if(btn){ btn.disabled=true; btn.innerHTML='更新中…'; }
   try{
-    const newRaw = updateStatus(p.raw, '已讀');
-    await ghPut(p.path, newRaw, p.sha, `mark done: ${name}`);
+    // Re-fetch latest SHA to avoid conflict when Obsidian Git has pushed since page load
+    const latest = await ghGet(encodeURIComponent(p.path));
+    const latestRaw = b64decode(latest.content);
+    const newRaw = updateStatus(latestRaw, '已讀');
+    await ghPut(p.path, newRaw, latest.sha, `mark done: ${name}`);
     await loadReading();
   }catch(e){
     alert('更新失敗：'+e.message);
