@@ -34,11 +34,11 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
 .btn-primary{background:#b45309;color:#fff}
 .btn-primary:hover{background:#92400e}
 .btn-primary:disabled{background:#d6b88a;cursor:not-allowed}
-.saved{font-size:12px;color:#047857;display:none}
+.saved{font-size:12px;color:#047857;display:none;align-items:center;gap:4px}
 .err-msg{font-size:12px;color:#dc2626;display:none}
 
 /* Reading list */
-.paper{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid #f0ece5;cursor:pointer}
+.paper{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid #f0ece5}
 .paper:last-child{border-bottom:none}
 .paper:hover{background:#faf6f1}
 .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
@@ -51,18 +51,23 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
 .badge-done{background:#f3f4f6;color:#6b7280;text-decoration:line-through}
 .chk{width:16px;height:16px;accent-color:#b45309;cursor:pointer;flex-shrink:0}
 
+/* Mark-done button */
+.done-btn{background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;flex-shrink:0;transition:background .1s;display:inline-flex;align-items:center;gap:4px}
+.done-btn:hover{background:#d1fae5}
+.done-btn:disabled{background:#f3f4f6;color:#9ca3af;cursor:not-allowed;border-color:#e5e7eb}
+
 /* Refs */
 .ref-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ref-card{background:#fff;border:1px solid #e5ddd0;border-radius:10px;padding:12px 14px;cursor:pointer;border-left:3px solid #e5ddd0;transition:background .1s}
 .ref-card:hover{background:#faf6f1}
-.ref-tag{font-size:11px;font-weight:600;margin-bottom:4px}
+.ref-tag{font-size:11px;font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:5px}
 .ref-desc{font-size:10px;color:#78716c;line-height:1.5}
-.ref-arrow{font-size:10px;margin-top:6px;color:#b45309}
+.ref-arrow{font-size:10px;margin-top:6px;color:#b45309;display:flex;align-items:center;gap:3px}
 @media(max-width:480px){.ref-grid{grid-template-columns:1fr}}
 
 /* Nav */
 .nav-row{display:flex;gap:8px;flex-wrap:wrap}
-.nav-btn{background:#fff;border:1px solid #e5ddd0;border-radius:8px;padding:9px 14px;cursor:pointer;font-family:inherit;font-size:12px;color:#1c1917}
+.nav-btn{background:#fff;border:1px solid #e5ddd0;border-radius:8px;padding:9px 14px;cursor:pointer;font-family:inherit;font-size:12px;color:#1c1917;display:inline-flex;align-items:center;gap:6px}
 .nav-btn:hover{background:#faf6f1}
 
 /* Setup overlay */
@@ -112,7 +117,10 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
         <textarea id="ideaText" placeholder="隨手記下疑問或想法…"></textarea>
         <div class="btn-row">
           <button class="btn btn-primary" id="saveBtn" disabled>存入 Inbox</button>
-          <span class="saved" id="savedMsg">✓ 已存入</span>
+          <span class="saved" id="savedMsg">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,8 6,12 14,4"/></svg>
+            已存入
+          </span>
           <span class="err-msg" id="errMsg"></span>
         </div>
       </div>
@@ -143,6 +151,16 @@ const REPO  = 'Obsidian-NIA';
 const VAULT = 'NIA';
 const TK    = 'nia-pat-v1';
 const SK    = 'nia-read-checked-v1';
+
+// ── SVG Icons ──
+const IC = {
+  book: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5A1.5 1.5 0 013.5 2h4v12H3.5A1.5 1.5 0 012 12.5z"/><path d="M14 3.5A1.5 1.5 0 0012.5 2h-4v12h4A1.5 1.5 0 0014 12.5z"/></svg>`,
+  gear: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2"/><path d="M8 1.5v1M8 13.5v1M1.5 8h1M13.5 8h1M3.4 3.4l.7.7M11.9 11.9l.7.7M3.4 12.6l.7-.7M11.9 4.1l.7-.7"/></svg>`,
+  clipboard: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="10" height="11" rx="1.5"/><path d="M6 3.5V2.5a2 2 0 014 0v1"/><line x1="5.5" y1="7.5" x2="10.5" y2="7.5"/><line x1="5.5" y1="10" x2="8.5" y2="10"/></svg>`,
+  inbox: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h3a1.5 1.5 0 003 0h3"/><rect x="1.5" y="3.5" width="13" height="11" rx="1.5"/><line x1="8" y1="3.5" x2="8" y2="9"/><polyline points="5.5,6.5 8,9 10.5,6.5"/></svg>`,
+  arrow: `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="8" x2="14" y2="8"/><polyline points="9,3 14,8 9,13"/></svg>`,
+  check: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,8 6,12 14,4"/></svg>`,
+};
 
 // ── Date ──
 const now = new Date();
@@ -178,6 +196,14 @@ function parseFM(text){
     if(kv) obj[kv[1].trim()]=kv[2].trim().replace(/^["']|["']$/g,'');
   });
   return obj;
+}
+
+// ── Update status in frontmatter ──
+function updateStatus(raw, newStatus){
+  if(/^status:/m.test(raw)){
+    return raw.replace(/^(status:\s*).+$/m, `$1${newStatus}`);
+  }
+  return raw.replace(/^---\n/, `---\nstatus: ${newStatus}\n`);
 }
 
 // ── Connection status ──
@@ -225,7 +251,7 @@ async function saveIdea(){
     await ghPut('Inbox/Inbox - New.md', current+line, file.sha, `mobile idea: ${text.slice(0,40)}`);
     document.getElementById('ideaText').value='';
     const s=document.getElementById('savedMsg');
-    s.style.display='inline';
+    s.style.display='inline-flex';
     setTimeout(()=>s.style.display='none',2000);
   }catch(e){
     const em=document.getElementById('errMsg');
@@ -241,16 +267,37 @@ const TC={'MG':'#047857','方法論':'#6d28d9','臨床參考':'#0e7490','其他'
 function getChecked(){ try{return JSON.parse(localStorage.getItem(SK))||{};}catch{return{};} }
 function setChecked(obj){ localStorage.setItem(SK,JSON.stringify(obj)); }
 
+let paperMap = {};
+
+async function markDone(name){
+  const p = paperMap[name];
+  if(!p) return;
+  const btn = document.querySelector(`.done-btn[data-name="${CSS.escape(name)}"]`);
+  if(btn){ btn.disabled=true; btn.innerHTML='更新中…'; }
+  try{
+    const newRaw = updateStatus(p.raw, '已讀');
+    await ghPut(p.path, newRaw, p.sha, `mark done: ${name}`);
+    await loadReading();
+  }catch(e){
+    alert('更新失敗：'+e.message);
+    if(btn){ btn.disabled=false; btn.innerHTML=IC.check+'完成'; }
+  }
+}
+
 async function loadReading(){
   const card=document.getElementById('readingCard');
+  card.innerHTML='<div class="loading">載入中…</div>';
+  paperMap = {};
   try{
     const files=await ghGet('_reading');
-    const mds=files.filter(f=>f.name.endsWith('.md')&&!f.name.startsWith('📖'));
+    const mds=files.filter(f=>f.name.endsWith('.md')&&!f.name.includes('📖'));
     if(!mds.length){ card.innerHTML='<div class="empty">尚無論文</div>'; return; }
     const papers=await Promise.all(mds.map(async f=>{
       const d=await ghGet(encodeURIComponent(f.path));
-      const fm=parseFM(b64decode(d.content));
-      return { name:f.name, ...fm };
+      const raw=b64decode(d.content);
+      const fm=parseFM(raw);
+      paperMap[f.name]={ path:f.path, sha:d.sha, raw };
+      return { name:f.name, path:f.path, ...fm };
     }));
     papers.sort((a,b)=>{
       const po={高:0,中:1,低:2};
@@ -259,31 +306,44 @@ async function loadReading(){
     const checked=getChecked();
     const active=papers.filter(p=>p.status!=='已讀'&&p.status!=='已Ingest');
     const done=papers.filter(p=>p.status==='已讀'||p.status==='已Ingest');
-    const render=list=>list.map((p,i)=>{
+
+    const render=(list,showDoneBtn)=>list.map(p=>{
       const color=TC[p.topic]||'#9ca3af';
       const isChecked=!!checked[p.name];
       const badge=p.status==='閱讀中'?'badge-reading':p.status==='已讀'||p.status==='已Ingest'?'badge-done':'badge-pending';
-      return `<div class="paper" data-name="${esc(p.name)}">
+      const doneBtnHtml=showDoneBtn
+        ?`<button class="done-btn" data-name="${esc(p.name)}" title="寫回 GitHub 並同步 Obsidian">${IC.check}完成</button>`
+        :'';
+      return `<div class="paper">
         <div class="dot" style="background:${color}"></div>
         <div class="paper-info">
           <div class="paper-title">${esc(p.title||p.name)}</div>
           <div class="paper-meta">${esc(p.topic||'')}${p.year?' · '+p.year:''}</div>
         </div>
         <span class="badge ${badge}">${esc(p.status||'待讀')}</span>
+        ${doneBtnHtml}
         <input type="checkbox" class="chk" data-name="${esc(p.name)}" ${isChecked?'checked':''} title="今日已讀">
       </div>`;
     }).join('');
-    let html=render(active);
-    if(done.length) html+=`<div style="padding:8px 16px;font-size:10px;color:#9ca3af;border-top:1px solid #f0ece5">已完成（${done.length}）</div>`+render(done);
+
+    let html=render(active,true);
+    if(done.length) html+=`<div style="padding:8px 16px;font-size:10px;color:#9ca3af;border-top:1px solid #f0ece5">已完成（${done.length}）</div>`+render(done,false);
     card.innerHTML=html;
+
     card.addEventListener('change',e=>{
       if(e.target.classList.contains('chk')){
         const ch=getChecked();
-        ch[e.target.dataset.name]=e.target.checked||undefined;
-        if(!e.target.checked) delete ch[e.target.dataset.name];
+        if(e.target.checked) ch[e.target.dataset.name]=true;
+        else delete ch[e.target.dataset.name];
         setChecked(ch);
       }
     });
+
+    card.addEventListener('click',e=>{
+      const btn=e.target.closest('.done-btn');
+      if(btn && !btn.disabled) markDone(btn.dataset.name);
+    });
+
   }catch(e){
     card.innerHTML=`<div class="empty">載入失敗：${e.message}</div>`;
   }
@@ -291,24 +351,33 @@ async function loadReading(){
 
 // ── Clinical refs ──
 const REFS=[
-  {tag:'CH00 · 總覽',desc:'藥物調配 · ICP 階梯 · 里程碑試驗',file:'_wiki/臨床參考/Claude 臨床速查_CH00_Neuro-ICU總覽摘要',color:'#0e7490'},
-  {tag:'CH01 · 取栓後',desc:'BP 管理（2026 AHA）· PATCH Trial',file:'_wiki/臨床參考/Claude 臨床速查_CH01_取栓後管理',color:'#6d28d9'},
-  {tag:'CH02 · MG Crisis',desc:'插管指標 · PE vs IVIG',file:'_wiki/臨床參考/Claude 臨床速查_CH02_NMJ呼吸衰竭',color:'#b45309'},
-  {tag:'CH03 · 敗血性休克',desc:'CVP-ICP 偶合 · Vancomycin AUC',file:'_wiki/臨床參考/Claude 臨床速查_CH03_敗血性休克',color:'#b91c1c'},
-  {tag:'CH04 · 肺水腫',desc:'CPE/ARDS/NPE 鑑別 · EOLIA',file:'_wiki/臨床參考/Claude 臨床速查_CH04_肺水腫',color:'#047857'},
-  {tag:'📥 Inbox · New',desc:'待處理靈感 · 疑問記錄',file:'Inbox/Inbox - New',color:'#78716c'},
+  {tag:'CH00 · 總覽',    desc:'藥物調配 · ICP 階梯 · 里程碑試驗', file:'_wiki/臨床參考/Claude 臨床速查_CH00_Neuro-ICU總覽摘要', color:'#0e7490', svg:IC.book},
+  {tag:'CH01 · 取栓後',  desc:'BP 管理（2026 AHA）· PATCH Trial',  file:'_wiki/臨床參考/Claude 臨床速查_CH01_取栓後管理',       color:'#6d28d9', svg:IC.book},
+  {tag:'CH02 · MG Crisis',desc:'插管指標 · PE vs IVIG',             file:'_wiki/臨床參考/Claude 臨床速查_CH02_NMJ呼吸衰竭',     color:'#b45309', svg:IC.book},
+  {tag:'CH03 · 敗血性休克',desc:'CVP-ICP 偶合 · Vancomycin AUC',   file:'_wiki/臨床參考/Claude 臨床速查_CH03_敗血性休克',       color:'#b91c1c', svg:IC.book},
+  {tag:'CH04 · 肺水腫',  desc:'CPE/ARDS/NPE 鑑別 · EOLIA',         file:'_wiki/臨床參考/Claude 臨床速查_CH04_肺水腫',           color:'#047857', svg:IC.book},
+  {tag:'Inbox · New',    desc:'待處理靈感 · 疑問記錄',              file:'Inbox/Inbox - New',                                    color:'#78716c', svg:IC.inbox},
 ];
 const grid=document.getElementById('refsGrid');
-grid.innerHTML=REFS.map((r,i)=>`<div class="ref-card" data-ref="${i}" style="border-left-color:${r.color}"><div class="ref-tag" style="color:${r.color}">${r.tag}</div><div class="ref-desc">${r.desc}</div><div class="ref-arrow">→ 開啟</div></div>`).join('');
+grid.innerHTML=REFS.map((r,i)=>`
+  <div class="ref-card" data-ref="${i}" style="border-left-color:${r.color}">
+    <div class="ref-tag" style="color:${r.color}">${r.svg}${r.tag}</div>
+    <div class="ref-desc">${r.desc}</div>
+    <div class="ref-arrow" style="color:${r.color}">${IC.arrow}開啟</div>
+  </div>`).join('');
 grid.addEventListener('click',e=>{
   const card=e.target.closest('[data-ref]');
   if(card) window.location.href='obsidian://open?vault='+encodeURIComponent(VAULT)+'&file='+encodeURIComponent(REFS[+card.dataset.ref].file);
 });
 
 // ── Nav ──
-const NAVS=[{icon:'📚',label:'總目錄',file:'_Index'},{icon:'⚙️',label:'Schema',file:'_Schema'},{icon:'📋',label:'日誌',file:'_Log'}];
+const NAVS=[
+  {svg:IC.book,      label:'總目錄', file:'_Index'},
+  {svg:IC.gear,      label:'Schema', file:'_Schema'},
+  {svg:IC.clipboard, label:'日誌',   file:'_Log'},
+];
 const navRow=document.getElementById('navRow');
-navRow.innerHTML=NAVS.map((n,i)=>`<button class="nav-btn" data-nav="${i}">${n.icon} ${n.label}</button>`).join('');
+navRow.innerHTML=NAVS.map((n,i)=>`<button class="nav-btn" data-nav="${i}">${n.svg}${n.label}</button>`).join('');
 navRow.addEventListener('click',e=>{
   const b=e.target.closest('[data-nav]');
   if(b) window.location.href='obsidian://open?vault='+encodeURIComponent(VAULT)+'&file='+encodeURIComponent(NAVS[+b.dataset.nav].file);
