@@ -76,6 +76,19 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
 /* Loading */
 .loading{text-align:center;padding:20px;color:#9ca3af;font-size:13px}
 .empty{text-align:center;padding:20px;color:#9ca3af;font-size:13px}
+
+/* Today's recommendations */
+.reco-grid{display:flex;flex-direction:column;gap:8px}
+.reco-card{background:#fff;border:1px solid #e5ddd0;border-radius:12px;padding:12px 14px;cursor:pointer}
+.reco-card:hover{background:#faf6f1}
+.reco-hook{font-size:13px;font-weight:600;line-height:1.5;color:#1c1917;margin-bottom:8px}
+.reco-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.reco-tag{font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px}
+.reco-tag.review-due{background:#fef3c7;color:#b45309}
+.reco-tag.unread-new{background:#ecfdf5;color:#047857}
+.reco-tag.orphan-rescue{background:#eef2ff;color:#4338ca}
+.reco-tag.gap-suggestion{background:#fce7f3;color:#be185d}
+.reco-min{font-size:10px;color:#9ca3af}
 </style>
 </head>
 <body>
@@ -124,6 +137,11 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
     <div class="card" id="readingCard">
       <div class="loading">載入中…</div>
     </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-label">今日推薦</div>
+    <div id="recoGrid"><div class="loading">載入中…</div></div>
   </div>
 
   <div class="sec">
@@ -289,6 +307,76 @@ async function loadReading(){
   }
 }
 
+// ── Today's Recommendations (_engine/queue.json) ──
+const REASON_LABEL={'review-due':'複習到期','unread-new':'新知','orphan-rescue':'重新認識','gap-suggestion':'缺口建議'};
+let queueItems=[];
+
+async function loadReco(){
+  const grid=document.getElementById('recoGrid');
+  grid.innerHTML='<div class="loading">載入中…</div>';
+  try{
+    const d=await ghGet('_engine/queue.json');
+    const raw=b64decode(d.content);
+    const data=JSON.parse(raw);
+    queueItems=(data&&Array.isArray(data.items))?data.items:[];
+    renderReco();
+    recordImpressions();
+  }catch(e){
+    queueItems=[];
+    grid.innerHTML='<div class="empty">今日暫無推薦</div>';
+  }
+}
+
+function renderReco(){
+  const grid=document.getElementById('recoGrid');
+  if(!queueItems.length){grid.innerHTML='<div class="empty">今日暫無推薦</div>';return;}
+  grid.innerHTML='<div class="reco-grid">'+queueItems.map((it,i)=>{
+    const label=REASON_LABEL[it.reason]||it.reason||'';
+    return `<div class="reco-card" data-reco="${i}">
+      <div class="reco-hook">${esc(it.hook||'')}</div>
+      <div class="reco-meta">
+        <span class="reco-tag ${esc(it.reason||'')}">${esc(label)}</span>
+        <span class="reco-min">約 ${esc(it.est_minutes!=null?it.est_minutes:'?')} 分鐘</span>
+      </div>
+    </div>`;
+  }).join('')+'</div>';
+  grid.querySelectorAll('[data-reco]').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const item=queueItems[+el.dataset.reco];
+      onRecoClick(item);
+    });
+  });
+}
+
+function onRecoClick(item){
+  logEvent(item,'click');
+  if(item.path){
+    window.location.href='obsidian://open?vault='+encodeURIComponent(VAULT)+'&file='+encodeURIComponent(item.path.replace('.md',''));
+  }
+}
+
+function recordImpressions(){
+  if(!queueItems.length) return;
+  const key='nia-reco-impressed-'+queueItems.map(it=>it.id).join(',');
+  if(sessionStorage.getItem(key)) return;
+  queueItems.forEach(it=>logEvent(it,'impression'));
+  sessionStorage.setItem(key,'1');
+}
+
+async function logEvent(item,eventType){
+  try{
+    const line=JSON.stringify({ts:new Date().toISOString(),item:item.id,path:item.path||'',event:eventType});
+    let current='',sha=undefined;
+    try{
+      const file=await ghGet('_engine/events.jsonl');
+      current=b64decode(file.content);
+      sha=file.sha;
+    }catch(e){ current=''; }
+    const sep=(current&&!current.endsWith('\n'))?'\n':'';
+    await ghPut('_engine/events.jsonl', current+sep+line+'\n', sha, `event: ${eventType} ${item.id}`);
+  }catch(e){ console.error('寫入 events.jsonl 失敗',e); }
+}
+
 // ── Clinical refs ──
 const REFS=[
   {tag:'CH00 · 總覽',desc:'藥物調配 · ICP 階梯 · 里程碑試驗',file:'_wiki/臨床參考/Claude 臨床速查_CH00_Neuro-ICU總覽摘要',color:'#0e7490'},
@@ -325,6 +413,7 @@ async function loadAll(){
     if(!res.ok){ document.getElementById('readingCard').innerHTML='<div class="empty">Token 無效，請重新連接</div>'; localStorage.removeItem(TK); overlay.style.display='flex'; return; }
   }catch{ setConn(false); return; }
   loadReading();
+  loadReco();
 }
 </script>
 </body>
