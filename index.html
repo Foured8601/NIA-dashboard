@@ -142,7 +142,6 @@ const OWNER = 'Foured8601';
 const REPO  = 'Obsidian-NIA';
 const VAULT = 'NIA';
 const TK    = 'nia-pat-v1';
-const SK    = 'nia-read-checked-v1';
 
 // ── Date ──
 const now = new Date();
@@ -150,7 +149,7 @@ document.getElementById('hdrDate').textContent = now.toLocaleDateString('zh-TW',
 
 // ── GitHub API ──
 async function ghGet(path) {
-  const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`,{
+  const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${encPath(path)}`,{
     headers:{ Authorization:`token ${localStorage.getItem(TK)}`, Accept:'application/vnd.github.v3+json' }
   });
   if(!r.ok) throw new Error(r.status);
@@ -158,7 +157,7 @@ async function ghGet(path) {
 }
 async function ghPut(path, content, sha, msg) {
   const encoded = btoa(unescape(encodeURIComponent(content)));
-  const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${encodeURIComponent(path)}`,{
+  const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${encPath(path)}`,{
     method:'PUT',
     headers:{ Authorization:`token ${localStorage.getItem(TK)}`, Accept:'application/vnd.github.v3+json','Content-Type':'application/json' },
     body: JSON.stringify({ message:msg, content:encoded, sha })
@@ -167,6 +166,7 @@ async function ghPut(path, content, sha, msg) {
   return r.json();
 }
 function b64decode(str){ return decodeURIComponent(escape(atob(str.replace(/\n/g,'')))); }
+function encPath(path){ return path.split('/').map(encodeURIComponent).join('/'); }
 
 // ── Frontmatter parser ──
 function parseFM(text){
@@ -220,9 +220,9 @@ async function saveIdea(){
     const pad=n=>String(n).padStart(2,'0');
     const ts=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
     const line=`\n- [${ts}] ${text}`;
-    const file=await ghGet(encodeURIComponent('💡 Inbox.md'));
+    const file=await ghGet('Inbox/Inbox - New.md');
     const current=b64decode(file.content);
-    await ghPut('💡 Inbox.md', current+line, file.sha, `mobile idea: ${text.slice(0,40)}`);
+    await ghPut('Inbox/Inbox - New.md', current+line, file.sha, `mobile idea: ${text.slice(0,40)}`);
     document.getElementById('ideaText').value='';
     const s=document.getElementById('savedMsg');
     s.style.display='inline';
@@ -236,56 +236,56 @@ async function saveIdea(){
   }
 }
 
-// ── Reading plan ──
-const TC={'MG':'#047857','方法論':'#6d28d9','臨床參考':'#0e7490','其他':'#9ca3af'};
-function getChecked(){ try{return JSON.parse(localStorage.getItem(SK))||{};}catch{return{};} }
-function setChecked(obj){ localStorage.setItem(SK,JSON.stringify(obj)); }
+// ── Reading plan (Ingest Pipeline block in _Index.md, since 2026-07-02) ──
+const BADGE_CLASS_MAP={'待讀':'badge-pending','閱讀中':'badge-reading','已讀':'badge-done','已 Ingest':'badge-done','已存入':'badge-done'};
+function badgeClassFor(status){
+  for(const k in BADGE_CLASS_MAP) if(status.includes(k)) return BADGE_CLASS_MAP[k];
+  return 'badge-pending';
+}
+
+// Parse the "## 📚 Ingest Pipeline" section: subsections (###) each containing
+// a "| 文獻 | 狀態 | 備註 |" table. Tolerant of minor formatting drift.
+function parseIngestPipeline(raw){
+  const secMatch = raw.match(/^##\s*(?:📚\s*)?Ingest Pipeline[^\n]*\n([\s\S]*?)(?=\n##\s|\n---\s*\n##|$(?![\s\S]))/m);
+  if(!secMatch) throw new Error('找不到 Ingest Pipeline 區塊');
+  const section = secMatch[1];
+  const items=[];
+  let currentGroup='';
+  const lines = section.split('\n');
+  for(const line of lines){
+    const h3 = line.match(/^###\s*(.+)/);
+    if(h3){ currentGroup=h3[1].trim(); continue; }
+    const row = line.match(/^\|(.+)\|\s*$/);
+    if(!row) continue;
+    const cells = row[1].split('|').map(c=>c.trim());
+    if(cells.length<2) continue;
+    if(cells[0]==='文獻' || /^-{2,}$/.test(cells[0])) continue; // header/divider rows
+    items.push({ group:currentGroup, title:cells[0]||'', status:cells[1]||'', note:cells[2]||'' });
+  }
+  if(!items.length) throw new Error('Ingest Pipeline 區塊內沒有解析到任何項目');
+  return items;
+}
 
 async function loadReading(){
   const card=document.getElementById('readingCard');
   try{
-    const files=await ghGet('_reading');
-    const mds=files.filter(f=>f.name.endsWith('.md')&&!f.name.startsWith('📖'));
-    if(!mds.length){ card.innerHTML='<div class="empty">尚無論文</div>'; return; }
-    const papers=await Promise.all(mds.map(async f=>{
-      const d=await ghGet(encodeURIComponent(f.path));
-      const fm=parseFM(b64decode(d.content));
-      return { name:f.name, ...fm };
-    }));
-    papers.sort((a,b)=>{
-      const po={高:0,中:1,低:2};
-      return (po[a.priority]??1)-(po[b.priority]??1);
-    });
-    const checked=getChecked();
-    const active=papers.filter(p=>p.status!=='已讀'&&p.status!=='已Ingest');
-    const done=papers.filter(p=>p.status==='已讀'||p.status==='已Ingest');
-    const render=list=>list.map((p,i)=>{
-      const color=TC[p.topic]||'#9ca3af';
-      const isChecked=!!checked[p.name];
-      const badge=p.status==='閱讀中'?'badge-reading':p.status==='已讀'||p.status==='已Ingest'?'badge-done':'badge-pending';
-      return `<div class="paper" data-name="${esc(p.name)}">
-        <div class="dot" style="background:${color}"></div>
+    const d=await ghGet('_Index.md');
+    const raw=b64decode(d.content);
+    const items=parseIngestPipeline(raw);
+    const plainTitle=t=>t.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g,(_,f,a)=>a||f);
+    card.innerHTML=items.map(p=>{
+      const bc=badgeClassFor(p.status);
+      return `<div class="paper">
+        <div class="dot" style="background:#9ca3af"></div>
         <div class="paper-info">
-          <div class="paper-title">${esc(p.title||p.name)}</div>
-          <div class="paper-meta">${esc(p.topic||'')}${p.year?' · '+p.year:''}</div>
+          <div class="paper-title">${esc(plainTitle(p.title))}</div>
+          <div class="paper-meta">${esc(p.group)}${p.note?' · '+esc(p.note):''}</div>
         </div>
-        <span class="badge ${badge}">${esc(p.status||'待讀')}</span>
-        <input type="checkbox" class="chk" data-name="${esc(p.name)}" ${isChecked?'checked':''} title="今日已讀">
+        <span class="badge ${bc}">${esc(p.status)}</span>
       </div>`;
     }).join('');
-    let html=render(active);
-    if(done.length) html+=`<div style="padding:8px 16px;font-size:10px;color:#9ca3af;border-top:1px solid #f0ece5">已完成（${done.length}）</div>`+render(done);
-    card.innerHTML=html;
-    card.addEventListener('change',e=>{
-      if(e.target.classList.contains('chk')){
-        const ch=getChecked();
-        ch[e.target.dataset.name]=e.target.checked||undefined;
-        if(!e.target.checked) delete ch[e.target.dataset.name];
-        setChecked(ch);
-      }
-    });
   }catch(e){
-    card.innerHTML=`<div class="empty">載入失敗：${e.message}</div>`;
+    card.innerHTML='<div class="empty">無法載入 Ingest Pipeline 清單</div>';
   }
 }
 
@@ -296,7 +296,7 @@ const REFS=[
   {tag:'CH02 · MG Crisis',desc:'插管指標 · PE vs IVIG',file:'_wiki/臨床參考/Claude 臨床速查_CH02_NMJ呼吸衰竭',color:'#b45309'},
   {tag:'CH03 · 敗血性休克',desc:'CVP-ICP 偶合 · Vancomycin AUC',file:'_wiki/臨床參考/Claude 臨床速查_CH03_敗血性休克',color:'#b91c1c'},
   {tag:'CH04 · 肺水腫',desc:'CPE/ARDS/NPE 鑑別 · EOLIA',file:'_wiki/臨床參考/Claude 臨床速查_CH04_肺水腫',color:'#047857'},
-  {tag:'💡 Inbox',desc:'想法 · 疑問 · 靈感',file:'💡 Inbox',color:'#78716c'},
+  {tag:'💡 Inbox',desc:'想法 · 疑問 · 靈感',file:'Inbox/Inbox - New',color:'#78716c'},
 ];
 const grid=document.getElementById('refsGrid');
 grid.innerHTML=REFS.map((r,i)=>`<div class="ref-card" data-ref="${i}" style="border-left-color:${r.color}"><div class="ref-tag" style="color:${r.color}">${r.tag}</div><div class="ref-desc">${r.desc}</div><div class="ref-arrow">→ 開啟</div></div>`).join('');
