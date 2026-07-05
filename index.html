@@ -89,6 +89,26 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
 .reco-tag.orphan-rescue{background:#eef2ff;color:#4338ca}
 .reco-tag.gap-suggestion{background:#fce7f3;color:#be185d}
 .reco-min{font-size:10px;color:#9ca3af}
+.reco-card.done{opacity:.5}
+.reco-actions{margin-top:8px;display:flex;gap:6px}
+.reco-done-btn{font-size:11px;font-weight:600;padding:5px 10px;border-radius:8px;border:1px solid #b45309;background:#fff;color:#b45309;cursor:pointer;font-family:inherit}
+.reco-done-btn:hover{background:#fef3c7}
+.reco-done-btn:disabled{opacity:.5;cursor:not-allowed}
+.reco-done-label{font-size:11px;color:#047857;font-weight:600}
+.reco-panel{margin-top:10px;padding-top:10px;border-top:1px dashed #e5ddd0}
+.quiz-q{font-size:12px;font-weight:500;margin-bottom:6px;color:#1c1917}
+.quiz-a{font-size:11px;color:#78716c;background:#f9f6f1;border-radius:8px;padding:7px 9px;margin-bottom:6px;display:none}
+.quiz-a.shown{display:block}
+.quiz-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.quiz-btn{font-size:11px;padding:5px 10px;border-radius:8px;border:1px solid #e5ddd0;background:#fff;cursor:pointer;font-family:inherit}
+.quiz-btn:hover{background:#faf6f1}
+.quiz-btn.correct{border-color:#047857;color:#047857}
+.quiz-btn.wrong{border-color:#dc2626;color:#dc2626}
+.quiz-progress{font-size:10px;color:#9ca3af;margin-bottom:6px}
+.rating-row{display:flex;gap:6px}
+.rating-btn{flex:1;font-size:11px;padding:7px;border-radius:8px;border:1px solid #e5ddd0;background:#fff;cursor:pointer;font-family:inherit}
+.rating-btn:hover{background:#faf6f1}
+.rating-title{font-size:12px;font-weight:500;margin-bottom:6px;color:#1c1917}
 </style>
 </head>
 <body>
@@ -310,6 +330,7 @@ async function loadReading(){
 // ── Today's Recommendations (_engine/queue.json) ──
 const REASON_LABEL={'review-due':'複習到期','unread-new':'新知','orphan-rescue':'重新認識','gap-suggestion':'缺口建議'};
 let queueItems=[];
+const completedRecos={}; // id -> true, marks "今日已完成"
 
 async function loadReco(){
   const grid=document.getElementById('recoGrid');
@@ -332,18 +353,32 @@ function renderReco(){
   if(!queueItems.length){grid.innerHTML='<div class="empty">今日暫無推薦</div>';return;}
   grid.innerHTML='<div class="reco-grid">'+queueItems.map((it,i)=>{
     const label=REASON_LABEL[it.reason]||it.reason||'';
-    return `<div class="reco-card" data-reco="${i}">
+    const isDone=!!completedRecos[it.id];
+    return `<div class="reco-card${isDone?' done':''}" data-reco="${i}">
       <div class="reco-hook">${esc(it.hook||'')}</div>
       <div class="reco-meta">
         <span class="reco-tag ${esc(it.reason||'')}">${esc(label)}</span>
         <span class="reco-min">約 ${esc(it.est_minutes!=null?it.est_minutes:'?')} 分鐘</span>
       </div>
+      <div class="reco-actions">
+        ${isDone
+          ? '<span class="reco-done-label">✓ 今日已完成</span>'
+          : `<button class="reco-done-btn" data-done="${i}">✓ 完成閱讀</button>`}
+      </div>
+      <div class="reco-panel" data-panel="${i}" style="display:none"></div>
     </div>`;
   }).join('')+'</div>';
   grid.querySelectorAll('[data-reco]').forEach(el=>{
     el.addEventListener('click',()=>{
       const item=queueItems[+el.dataset.reco];
       onRecoClick(item);
+    });
+  });
+  grid.querySelectorAll('[data-done]').forEach(el=>{
+    el.addEventListener('click',(ev)=>{
+      ev.stopPropagation();
+      const idx=+el.dataset.done;
+      startReadDoneFlow(idx);
     });
   });
 }
@@ -363,9 +398,11 @@ function recordImpressions(){
   sessionStorage.setItem(key,'1');
 }
 
-async function logEvent(item,eventType){
+async function logEvent(item,eventType,extra){
   try{
-    const line=JSON.stringify({ts:new Date().toISOString(),item:item.id,path:item.path||'',event:eventType});
+    const evt={ts:new Date().toISOString(),item:item.id,path:item.path||'',event:eventType};
+    if(extra&&typeof extra==='object') Object.assign(evt,extra);
+    const line=JSON.stringify(evt);
     let current='',sha=undefined;
     try{
       const file=await ghGet('_engine/events.jsonl');
@@ -375,6 +412,81 @@ async function logEvent(item,eventType){
     const sep=(current&&!current.endsWith('\n'))?'\n':'';
     await ghPut('_engine/events.jsonl', current+sep+line+'\n', sha, `event: ${eventType} ${item.id}`);
   }catch(e){ console.error('寫入 events.jsonl 失敗',e); }
+}
+
+// ── Phase 3.2: 完成閱讀 → 小測驗 → 自評 ──
+function startReadDoneFlow(idx){
+  const item=queueItems[idx];
+  logEvent(item,'read_done');
+  const quiz=Array.isArray(item.quiz)?item.quiz:[];
+  const card=document.querySelector(`.reco-card[data-reco="${idx}"]`);
+  const btn=card.querySelector('[data-done]');
+  if(btn) btn.disabled=true;
+  const panel=card.querySelector(`[data-panel="${idx}"]`);
+  panel.style.display='block';
+  if(quiz.length){
+    renderQuizStep(panel, item, idx, 0, []);
+  }else{
+    renderRatingStep(panel, item, idx);
+  }
+}
+
+function renderQuizStep(panel, item, idx, qi, results){
+  const q=item.quiz[qi];
+  panel.innerHTML=`
+    <div class="quiz-progress">小測驗 ${qi+1} / ${item.quiz.length}</div>
+    <div class="quiz-q">${esc(q.q||'')}</div>
+    <div class="quiz-a" data-quiz-a>${esc(q.a||'')}</div>
+    <div class="quiz-row" data-quiz-controls>
+      <button class="quiz-btn" data-show-answer>顯示答案</button>
+    </div>
+  `;
+  const controls=panel.querySelector('[data-quiz-controls]');
+  panel.querySelector('[data-show-answer]').addEventListener('click',(ev)=>{
+    ev.stopPropagation();
+    panel.querySelector('[data-quiz-a]').classList.add('shown');
+    controls.innerHTML=`
+      <button class="quiz-btn correct" data-self="correct">我答對了</button>
+      <button class="quiz-btn wrong" data-self="wrong">我答錯了</button>
+    `;
+    controls.querySelectorAll('[data-self]').forEach(b=>{
+      b.addEventListener('click',(e2)=>{
+        e2.stopPropagation();
+        const correct=b.dataset.self==='correct';
+        const nextResults=results.concat([correct]);
+        if(qi+1<item.quiz.length){
+          renderQuizStep(panel, item, idx, qi+1, nextResults);
+        }else{
+          const total=nextResults.length;
+          const correctCount=nextResults.filter(Boolean).length;
+          logEvent(item,'quiz',{correct:correctCount,total:total});
+          renderRatingStep(panel, item, idx);
+        }
+      });
+    });
+  });
+  panel.addEventListener('click',ev=>ev.stopPropagation());
+}
+
+function renderRatingStep(panel, item, idx){
+  panel.innerHTML=`
+    <div class="rating-title">這篇你吸收得如何？</div>
+    <div class="rating-row">
+      <button class="rating-btn" data-rate="1">1 · 模糊</button>
+      <button class="rating-btn" data-rate="2">2 · 普通</button>
+      <button class="rating-btn" data-rate="3">3 · 吸收良好</button>
+    </div>
+  `;
+  panel.addEventListener('click',ev=>ev.stopPropagation());
+  panel.querySelectorAll('[data-rate]').forEach(b=>{
+    b.addEventListener('click',(ev)=>{
+      ev.stopPropagation();
+      const value=+b.dataset.rate;
+      logEvent(item,'self_rating',{value});
+      completedRecos[item.id]=true;
+      renderReco();
+    });
+  });
 }
 
 // ── Clinical refs ──
