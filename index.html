@@ -470,6 +470,38 @@ const REASON_LABEL={'review-due':'複習到期','unread-new':'新知','orphan-re
 let queueItems=[];
 const completedRecos={}; // id -> true, marks "今日已完成"
 
+// Reads _engine/events.jsonl in full and returns the set of item ids that
+// already have a self_rating event timestamped today (local time). Used so
+// completion state survives a page reload instead of only living in the
+// in-memory completedRecos object during a single session.
+async function getTodayCompletedIds(){
+  const ids=new Set();
+  try{
+    const file=await ghGet('_engine/events.jsonl');
+    const raw=b64decode(file.content);
+    const todayStr=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+    raw.split('\n').forEach(line=>{
+      const trimmed=line.trim();
+      if(!trimmed) return;
+      try{
+        const evt=JSON.parse(trimmed);
+        if(evt&&evt.event==='self_rating'&&evt.item&&typeof evt.ts==='string'){
+          const d=new Date(evt.ts);
+          if(!isNaN(d)){
+            const localStr=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            if(localStr===todayStr) ids.add(evt.item);
+          }
+        }
+      }catch(e){ /* skip malformed line */ }
+    });
+  }catch(e){ /* events.jsonl missing/unreadable: treat as nothing completed */ }
+  return ids;
+}
+async function isCompletedToday(itemId){
+  const ids=await getTodayCompletedIds();
+  return ids.has(itemId);
+}
+
 async function loadReco(){
   const grid=document.getElementById('recoGrid');
   grid.innerHTML='<div class="loading">載入中…</div>';
@@ -478,6 +510,8 @@ async function loadReco(){
     const raw=b64decode(d.content);
     const data=JSON.parse(raw);
     queueItems=(data&&Array.isArray(data.items))?data.items:[];
+    const completedIds=await getTodayCompletedIds();
+    queueItems.forEach(it=>{ if(completedIds.has(it.id)) completedRecos[it.id]=true; });
     renderReco();
     recordImpressions();
   }catch(e){
