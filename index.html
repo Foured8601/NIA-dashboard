@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NIA 工作台</title>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f0e8;color:#1c1917;min-height:100vh}
@@ -34,11 +35,11 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
 .btn-primary{background:#b45309;color:#fff}
 .btn-primary:hover{background:#92400e}
 .btn-primary:disabled{background:#d6b88a;cursor:not-allowed}
-.saved{font-size:12px;color:#047857;display:none}
+.saved{font-size:12px;color:#047857;display:none;align-items:center;gap:4px}
 .err-msg{font-size:12px;color:#dc2626;display:none}
 
 /* Reading list */
-.paper{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid #f0ece5;cursor:pointer}
+.paper{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid #f0ece5}
 .paper:last-child{border-bottom:none}
 .paper:hover{background:#faf6f1}
 .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
@@ -49,20 +50,31 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
 .badge-reading{background:#ecfdf5;color:#047857}
 .badge-pending{background:#fef3c7;color:#b45309}
 .badge-done{background:#f3f4f6;color:#6b7280;text-decoration:line-through}
-.chk{width:16px;height:16px;accent-color:#b45309;cursor:pointer;flex-shrink:0}
+
+/* Drag handle */
+.drag-handle{color:#d1c9be;cursor:grab;flex-shrink:0;touch-action:none;padding:2px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.drag-handle:active{cursor:grabbing}
+.paper{-webkit-user-select:none;user-select:none}
+.sortable-ghost{opacity:.4;background:#f0ece5}
+.sortable-chosen{background:#faf6f1}
+
+/* Mark-done button */
+.done-btn{background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;flex-shrink:0;transition:background .1s;display:inline-flex;align-items:center;gap:4px}
+.done-btn:hover{background:#d1fae5}
+.done-btn:disabled{background:#f3f4f6;color:#9ca3af;cursor:not-allowed;border-color:#e5e7eb}
 
 /* Refs */
 .ref-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ref-card{background:#fff;border:1px solid #e5ddd0;border-radius:10px;padding:12px 14px;cursor:pointer;border-left:3px solid #e5ddd0;transition:background .1s}
 .ref-card:hover{background:#faf6f1}
-.ref-tag{font-size:11px;font-weight:600;margin-bottom:4px}
+.ref-tag{font-size:11px;font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:5px}
 .ref-desc{font-size:10px;color:#78716c;line-height:1.5}
-.ref-arrow{font-size:10px;margin-top:6px;color:#b45309}
+.ref-arrow{font-size:10px;margin-top:6px;color:#b45309;display:flex;align-items:center;gap:3px}
 @media(max-width:480px){.ref-grid{grid-template-columns:1fr}}
 
 /* Nav */
 .nav-row{display:flex;gap:8px;flex-wrap:wrap}
-.nav-btn{background:#fff;border:1px solid #e5ddd0;border-radius:8px;padding:9px 14px;cursor:pointer;font-family:inherit;font-size:12px;color:#1c1917}
+.nav-btn{background:#fff;border:1px solid #e5ddd0;border-radius:8px;padding:9px 14px;cursor:pointer;font-family:inherit;font-size:12px;color:#1c1917;display:inline-flex;align-items:center;gap:6px}
 .nav-btn:hover{background:#faf6f1}
 
 /* Setup overlay */
@@ -145,7 +157,10 @@ textarea:focus{outline:2px solid #b45309;border-color:transparent}
         <textarea id="ideaText" placeholder="隨手記下疑問或想法…"></textarea>
         <div class="btn-row">
           <button class="btn btn-primary" id="saveBtn" disabled>存入 Inbox</button>
-          <span class="saved" id="savedMsg">✓ 已存入</span>
+          <span class="saved" id="savedMsg">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,8 6,12 14,4"/></svg>
+            已存入
+          </span>
           <span class="err-msg" id="errMsg"></span>
         </div>
       </div>
@@ -180,6 +195,18 @@ const OWNER = 'Foured8601';
 const REPO  = 'Obsidian-NIA';
 const VAULT = 'NIA';
 const TK    = 'nia-pat-v1';
+const OK    = 'nia-read-order-v1';
+
+// ── SVG Icons ──
+const IC = {
+  book: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5A1.5 1.5 0 013.5 2h4v12H3.5A1.5 1.5 0 012 12.5z"/><path d="M14 3.5A1.5 1.5 0 0012.5 2h-4v12h4A1.5 1.5 0 0014 12.5z"/></svg>`,
+  gear: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2"/><path d="M8 1.5v1M8 13.5v1M1.5 8h1M13.5 8h1M3.4 3.4l.7.7M11.9 11.9l.7.7M3.4 12.6l.7-.7M11.9 4.1l.7-.7"/></svg>`,
+  clipboard: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="10" height="11" rx="1.5"/><path d="M6 3.5V2.5a2 2 0 014 0v1"/><line x1="5.5" y1="7.5" x2="10.5" y2="7.5"/><line x1="5.5" y1="10" x2="8.5" y2="10"/></svg>`,
+  inbox: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h3a1.5 1.5 0 003 0h3"/><rect x="1.5" y="3.5" width="13" height="11" rx="1.5"/><line x1="8" y1="3.5" x2="8" y2="9"/><polyline points="5.5,6.5 8,9 10.5,6.5"/></svg>`,
+  arrow: `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="8" x2="14" y2="8"/><polyline points="9,3 14,8 9,13"/></svg>`,
+  check: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,8 6,12 14,4"/></svg>`,
+  drag:  `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="3" y1="5" x2="13" y2="5"/><line x1="3" y1="8.5" x2="13" y2="8.5"/><line x1="3" y1="12" x2="13" y2="12"/></svg>`,
+};
 
 // ── Date ──
 const now = new Date();
@@ -216,6 +243,14 @@ function parseFM(text){
     if(kv) obj[kv[1].trim()]=kv[2].trim().replace(/^["']|["']$/g,'');
   });
   return obj;
+}
+
+// ── Update status in frontmatter ──
+function updateStatus(raw, newStatus){
+  if(/^status:/m.test(raw)){
+    return raw.replace(/^(status:\s*).+$/m, `$1${newStatus}`);
+  }
+  return raw.replace(/^---\n/, `---\nstatus: ${newStatus}\n`);
 }
 
 // ── Connection status ──
@@ -263,7 +298,7 @@ async function saveIdea(){
     await ghPut('Inbox/Inbox - New.md', current+line, file.sha, `mobile idea: ${text.slice(0,40)}`);
     document.getElementById('ideaText').value='';
     const s=document.getElementById('savedMsg');
-    s.style.display='inline';
+    s.style.display='inline-flex';
     setTimeout(()=>s.style.display='none',2000);
   }catch(e){
     const em=document.getElementById('errMsg');
@@ -279,6 +314,16 @@ const BADGE_CLASS_MAP={'待讀':'badge-pending','閱讀中':'badge-reading','已
 function badgeClassFor(status){
   for(const k in BADGE_CLASS_MAP) if(status.includes(k)) return BADGE_CLASS_MAP[k];
   return 'badge-pending';
+}
+
+// Ordered status progression for the "mark done" advance-one-stage action.
+// Matches the emoji-prefixed statuses actually used in _Index.md's Ingest Pipeline table.
+const STATUS_PROGRESSION=['🔲 待讀','📖 已讀，待 Ingest','✅ 已 Ingest'];
+function nextStatus(status){
+  const trimmed=(status||'').trim();
+  const idx=STATUS_PROGRESSION.findIndex(s=>trimmed===s || trimmed.startsWith(s));
+  if(idx===-1 || idx===STATUS_PROGRESSION.length-1) return null; // unknown or already final stage
+  return STATUS_PROGRESSION[idx+1];
 }
 
 // Parse the "## 📚 Ingest Pipeline" section: subsections (###) each containing
@@ -304,24 +349,117 @@ function parseIngestPipeline(raw){
   return items;
 }
 
+const plainTitle=t=>t.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g,(_,f,a)=>a||f);
+
+// ── Display-order persistence (drag-to-sort) ──
+// Keyed by the raw table "title" cell (wikilink target or literal text), since
+// Ingest Pipeline rows have no stable file identity like the old _reading/ folder did.
+// Sorting only reorders what's rendered here; it never rewrites _Index.md's row order.
+function getReadingOrder(){ try{return JSON.parse(localStorage.getItem(OK))||[];}catch{return[];} }
+function saveReadingOrder(keys){ localStorage.setItem(OK,JSON.stringify(keys)); }
+
+let ingestItemMap = {}; // title -> item, for markDone lookups
+
+// ── Mark done: advance one stage, write back into the _Index.md table cell ──
+// Re-fetches _Index.md immediately before writing (409-avoidance, same spirit as
+// the old _reading/-based markDone) and replaces ONLY that row's status cell —
+// the rest of the file (other rows, other sections) is left untouched.
+async function markIngestDone(title){
+  const item=ingestItemMap[title];
+  if(!item) return;
+  const btn=document.querySelector(`.done-btn[data-title="${CSS.escape(title)}"]`);
+  if(btn){ btn.disabled=true; btn.innerHTML='更新中…'; }
+  try{
+    const latest=await ghGet('_Index.md');
+    const latestRaw=b64decode(latest.content);
+    const newRaw=advanceIngestRowStatus(latestRaw, title, item.status);
+    if(newRaw===null){ throw new Error('找不到對應的表格列，可能已被其他地方修改'); }
+    await ghPut('_Index.md', newRaw, latest.sha, `ingest pipeline: advance status for ${title}`);
+    await loadReading();
+  }catch(e){
+    alert('更新失敗：'+e.message);
+    if(btn){ btn.disabled=false; btn.innerHTML=IC.check+'完成'; }
+  }
+}
+
+// Find the exact "| title | oldStatus | note |" row in raw _Index.md text and
+// replace only its status cell with the next stage. Returns null if not found
+// (e.g. someone edited that row concurrently) or if there is no next stage.
+function advanceIngestRowStatus(raw, title, currentStatus){
+  const next=nextStatus(currentStatus);
+  if(!next) return null;
+  const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const rowRe=new RegExp('^\\|\\s*'+escRe(title)+'\\s*\\|\\s*'+escRe(currentStatus)+'\\s*\\|(.*)\\|\\s*$','m');
+  const m=raw.match(rowRe);
+  if(!m) return null;
+  const replacement=`| ${title} | ${next} |${m[1]}|`;
+  return raw.slice(0,m.index)+replacement+raw.slice(m.index+m[0].length);
+}
+
 async function loadReading(){
   const card=document.getElementById('readingCard');
+  card.innerHTML='<div class="loading">載入中…</div>';
+  ingestItemMap={};
   try{
     const d=await ghGet('_Index.md');
     const raw=b64decode(d.content);
     const items=parseIngestPipeline(raw);
-    const plainTitle=t=>t.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g,(_,f,a)=>a||f);
-    card.innerHTML=items.map(p=>{
+    items.forEach(p=>{ ingestItemMap[p.title]=p; });
+
+    // Apply saved display order; unseen items keep pipeline-table order appended at the end.
+    const savedOrder=getReadingOrder();
+    const ordered=items.slice().sort((a,b)=>{
+      const ia=savedOrder.indexOf(a.title), ib=savedOrder.indexOf(b.title);
+      if(ia===-1&&ib===-1) return 0;
+      if(ia===-1) return 1;
+      if(ib===-1) return -1;
+      return ia-ib;
+    });
+
+    card.innerHTML=`<div id="ingestItems">${ordered.map(p=>{
       const bc=badgeClassFor(p.status);
-      return `<div class="paper">
+      const canAdvance=nextStatus(p.status)!==null;
+      const doneBtnHtml=canAdvance
+        ?`<button class="done-btn" data-title="${esc(p.title)}" title="推進到下一階段並寫回 _Index.md">${IC.check}完成</button>`
+        :'';
+      return `<div class="paper" data-title="${esc(p.title)}">
+        <span class="drag-handle" title="拖曳排序（僅調整此處顯示順序）">${IC.drag}</span>
         <div class="dot" style="background:#9ca3af"></div>
         <div class="paper-info">
           <div class="paper-title">${esc(plainTitle(p.title))}</div>
           <div class="paper-meta">${esc(p.group)}${p.note?' · '+esc(p.note):''}</div>
         </div>
         <span class="badge ${bc}">${esc(p.status)}</span>
+        ${doneBtnHtml}
       </div>`;
-    }).join('');
+    }).join('')}</div>`;
+
+    // Drag-to-sort: display order only, never touches _Index.md row order.
+    const itemsEl=document.getElementById('ingestItems');
+    if(itemsEl && typeof Sortable!=='undefined'){
+      Sortable.create(itemsEl,{
+        handle:'.drag-handle',
+        animation:150,
+        delay:0,
+        forceFallback:true,
+        fallbackTolerance:5,
+        ghostClass:'sortable-ghost',
+        chosenClass:'sortable-chosen',
+        onEnd(){
+          const order=[...itemsEl.querySelectorAll('.paper')].map(el=>el.dataset.title);
+          saveReadingOrder(order);
+        }
+      });
+      itemsEl.querySelectorAll('.drag-handle').forEach(h=>{
+        h.addEventListener('touchstart', e=>e.preventDefault(), {passive:false});
+      });
+    }
+
+    card.addEventListener('click',e=>{
+      const btn=e.target.closest('.done-btn');
+      if(btn && !btn.disabled) markIngestDone(btn.dataset.title);
+    });
+
   }catch(e){
     card.innerHTML='<div class="empty">無法載入 Ingest Pipeline 清單</div>';
   }
@@ -491,24 +629,33 @@ function renderRatingStep(panel, item, idx){
 
 // ── Clinical refs ──
 const REFS=[
-  {tag:'CH00 · 總覽',desc:'藥物調配 · ICP 階梯 · 里程碑試驗',file:'_wiki/臨床參考/Claude 臨床速查_CH00_Neuro-ICU總覽摘要',color:'#0e7490'},
-  {tag:'CH01 · 取栓後',desc:'BP 管理（2026 AHA）· PATCH Trial',file:'_wiki/臨床參考/Claude 臨床速查_CH01_取栓後管理',color:'#6d28d9'},
-  {tag:'CH02 · MG Crisis',desc:'插管指標 · PE vs IVIG',file:'_wiki/臨床參考/Claude 臨床速查_CH02_NMJ呼吸衰竭',color:'#b45309'},
-  {tag:'CH03 · 敗血性休克',desc:'CVP-ICP 偶合 · Vancomycin AUC',file:'_wiki/臨床參考/Claude 臨床速查_CH03_敗血性休克',color:'#b91c1c'},
-  {tag:'CH04 · 肺水腫',desc:'CPE/ARDS/NPE 鑑別 · EOLIA',file:'_wiki/臨床參考/Claude 臨床速查_CH04_肺水腫',color:'#047857'},
-  {tag:'💡 Inbox',desc:'想法 · 疑問 · 靈感',file:'Inbox/Inbox - New',color:'#78716c'},
+  {tag:'CH00 · 總覽',    desc:'藥物調配 · ICP 階梯 · 里程碑試驗', file:'_wiki/臨床參考/Claude 臨床速查_CH00_Neuro-ICU總覽摘要', color:'#0e7490', svg:IC.book},
+  {tag:'CH01 · 取栓後',  desc:'BP 管理（2026 AHA）· PATCH Trial',  file:'_wiki/臨床參考/Claude 臨床速查_CH01_取栓後管理',       color:'#6d28d9', svg:IC.book},
+  {tag:'CH02 · MG Crisis',desc:'插管指標 · PE vs IVIG',             file:'_wiki/臨床參考/Claude 臨床速查_CH02_NMJ呼吸衰竭',     color:'#b45309', svg:IC.book},
+  {tag:'CH03 · 敗血性休克',desc:'CVP-ICP 偶合 · Vancomycin AUC',   file:'_wiki/臨床參考/Claude 臨床速查_CH03_敗血性休克',       color:'#b91c1c', svg:IC.book},
+  {tag:'CH04 · 肺水腫',  desc:'CPE/ARDS/NPE 鑑別 · EOLIA',         file:'_wiki/臨床參考/Claude 臨床速查_CH04_肺水腫',           color:'#047857', svg:IC.book},
+  {tag:'Inbox · New',    desc:'待處理靈感 · 疑問記錄',              file:'Inbox/Inbox - New',                                    color:'#78716c', svg:IC.inbox},
 ];
 const grid=document.getElementById('refsGrid');
-grid.innerHTML=REFS.map((r,i)=>`<div class="ref-card" data-ref="${i}" style="border-left-color:${r.color}"><div class="ref-tag" style="color:${r.color}">${r.tag}</div><div class="ref-desc">${r.desc}</div><div class="ref-arrow">→ 開啟</div></div>`).join('');
+grid.innerHTML=REFS.map((r,i)=>`
+  <div class="ref-card" data-ref="${i}" style="border-left-color:${r.color}">
+    <div class="ref-tag" style="color:${r.color}">${r.svg}${r.tag}</div>
+    <div class="ref-desc">${r.desc}</div>
+    <div class="ref-arrow" style="color:${r.color}">${IC.arrow}開啟</div>
+  </div>`).join('');
 grid.addEventListener('click',e=>{
   const card=e.target.closest('[data-ref]');
   if(card) window.location.href='obsidian://open?vault='+encodeURIComponent(VAULT)+'&file='+encodeURIComponent(REFS[+card.dataset.ref].file);
 });
 
 // ── Nav ──
-const NAVS=[{icon:'📚',label:'總目錄',file:'_Index'},{icon:'⚙️',label:'Schema',file:'_Schema'},{icon:'📋',label:'日誌',file:'_Log'}];
+const NAVS=[
+  {svg:IC.book,      label:'總目錄', file:'_Index'},
+  {svg:IC.gear,      label:'Schema', file:'_Schema'},
+  {svg:IC.clipboard, label:'日誌',   file:'_Log'},
+];
 const navRow=document.getElementById('navRow');
-navRow.innerHTML=NAVS.map((n,i)=>`<button class="nav-btn" data-nav="${i}">${n.icon} ${n.label}</button>`).join('');
+navRow.innerHTML=NAVS.map((n,i)=>`<button class="nav-btn" data-nav="${i}">${n.svg}${n.label}</button>`).join('');
 navRow.addEventListener('click',e=>{
   const b=e.target.closest('[data-nav]');
   if(b) window.location.href='obsidian://open?vault='+encodeURIComponent(VAULT)+'&file='+encodeURIComponent(NAVS[+b.dataset.nav].file);
